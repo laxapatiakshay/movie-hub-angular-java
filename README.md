@@ -1,1 +1,1 @@
-# movie-hub-angular-java
+# movie-hub

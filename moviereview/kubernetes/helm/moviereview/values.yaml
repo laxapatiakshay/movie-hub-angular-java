@@ -1,0 +1,115 @@
+# Default values for moviereview.
+# This is a YAML-formatted file.
+
+namespace: movie
+replicaCount: 2
+
+image:
+  repository: ${DOCKER_REGISTRY}/moviereview
+  tag: latest
+  pullPolicy: Always
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/path: "/actuator/prometheus"
+  prometheus.io/port: "9093"
+  sidecar.istio.io/inject: "true"
+
+podSecurityContext: {}
+
+securityContext: {}
+
+service:
+  type: ClusterIP
+  port: 9093
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 1Gi
+  requests:
+    cpu: 250m
+    memory: 512Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: 80
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
+
+# Application specific configuration
+application:
+  port: 9093
+  profiles: prod
+  
+# Database configuration
+database:
+  url: jdbc:mysql://mysql:3306/moviereview
+  username: moviereview
+  password: password
+
+# OpenTelemetry configuration
+opentelemetry:
+  enabled: true
+  endpoint: http://otel-collector:4317
+  resourceAttributes: service.name=moviereview,service.version=1.0.0,deployment.environment=production
+  metricsExporter: otlp
+  logsExporter: otlp
+  propagators: tracecontext,baggage,b3
+
+# Istio configuration
+istio:
+  enabled: true
+  gateway:
+    enabled: true
+    hosts:
+      - moviereview.example.com
+  virtualService:
+    enabled: true
+    hosts:
+      - moviereview.example.com
+      - moviereview
+    gateways:
+      - moviereview-gateway
+      - mesh
+    routes:
+      - prefix: /api/moviereview
+        destination:
+          host: moviereview
+          port: 9093
+          subset: v1
+        retries:
+          attempts: 3
+          perTryTimeout: 2s
+        timeout: 5s
+  destinationRule:
+    enabled: true
+    host: moviereview
+    trafficPolicy:
+      connectionPool:
+        http:
+          http1MaxPendingRequests: 100
+          maxRequestsPerConnection: 10
+      outlierDetection:
+        consecutive5xxErrors: 5
+        interval: 30s
+        baseEjectionTime: 60s
+    subsets:
+      - name: v1
+        labels:
+          version: v1
